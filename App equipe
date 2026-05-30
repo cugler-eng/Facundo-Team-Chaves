@@ -1,0 +1,1014 @@
+import { useState, useRef } from "react";
+
+// ─── CONSTANTS ───────────────────────────────────────────────────────────────
+const DAYS = ["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"];
+
+const INITIAL_STUDENTS = [
+  { id: 1, name: "Carlos Mendes",   email: "carlos@email.com", phone: "912 345 678", belt: "Azul",   status: "ativo", joinDate: "2024-01-15", photo: null },
+  { id: 2, name: "Sofia Rodrigues", email: "sofia@email.com",  phone: "961 234 567", belt: "Branca", status: "ativo", joinDate: "2024-02-20", photo: null },
+  { id: 3, name: "Rui Ferreira",    email: "rui@email.com",    phone: "934 567 890", belt: "Roxa",   status: "inativo", joinDate: "2023-11-10", photo: null },
+  { id: 4, name: "Ana Costa",       email: "ana@email.com",    phone: "926 789 012", belt: "Branca", status: "ativo", joinDate: "2024-03-05", photo: null },
+];
+
+const INITIAL_PAYMENTS = [
+  { id: 1, studentId: 1, studentName: "Carlos Mendes",   amount: 45, month: "Maio 2026",  status: "pago",     date: "2026-05-02", method: "MB Way" },
+  { id: 2, studentId: 2, studentName: "Sofia Rodrigues", amount: 45, month: "Maio 2026",  status: "pendente", date: null,         method: null },
+  { id: 3, studentId: 4, studentName: "Ana Costa",       amount: 45, month: "Maio 2026",  status: "pago",     date: "2026-05-10", method: "Transferência" },
+  { id: 4, studentId: 1, studentName: "Carlos Mendes",   amount: 45, month: "Abril 2026", status: "pago",     date: "2026-04-01", method: "MB Way" },
+  { id: 5, studentId: 2, studentName: "Sofia Rodrigues", amount: 45, month: "Abril 2026", status: "pago",     date: "2026-04-05", method: "Transferência" },
+];
+
+const SCHEDULE = [
+  { id: 1, day: "Segunda", time: "07:00", duration: 60, teacher: "Prof. Facundo", level: "Todos os Níveis",    spots: 16, enrolled: 10 },
+  { id: 2, day: "Segunda", time: "19:00", duration: 90, teacher: "Prof. Facundo", level: "Avançado",           spots: 12, enrolled: 8  },
+  { id: 3, day: "Terça",   time: "10:00", duration: 60, teacher: "Prof. Facundo", level: "Iniciantes",         spots: 14, enrolled: 6  },
+  { id: 4, day: "Quarta",  time: "07:00", duration: 60, teacher: "Prof. Facundo", level: "Todos os Níveis",    spots: 16, enrolled: 12 },
+  { id: 5, day: "Quinta",  time: "19:00", duration: 90, teacher: "Prof. Facundo", level: "Competição",         spots: 10, enrolled: 9  },
+  { id: 6, day: "Sexta",   time: "07:00", duration: 60, teacher: "Prof. Facundo", level: "Todos os Níveis",    spots: 16, enrolled: 11 },
+  { id: 7, day: "Sábado",  time: "10:00", duration: 90, teacher: "Prof. Facundo", level: "Open Mat",           spots: 20, enrolled: 14 },
+];
+
+const BELT_COLORS = { Branca:"#e0e0e0", Azul:"#2196F3", Roxa:"#9c27b0", Marrom:"#795548", Preta:"#111" };
+const MBWAY_NUMBER  = "912 000 000";
+const BANK_IBAN     = "PT50 0035 0000 0000 0000 0000 0";
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+// Returns how many MINUTES remain until the class starts this week.
+// day = e.g. "Segunda", time = "19:00"
+function minutesUntilClass(day, time) {
+  const now = new Date();
+  const dayIndex = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"].indexOf(day);
+  const [h, m] = time.split(":").map(Number);
+  const target = new Date(now);
+  let diff = dayIndex - now.getDay();
+  if (diff < 0) diff += 7;
+  target.setDate(now.getDate() + diff);
+  target.setHours(h, m, 0, 0);
+  return Math.floor((target - now) / 60000);
+}
+
+// ─── ICONS ───────────────────────────────────────────────────────────────────
+const Icon = ({ name, size = 18 }) => {
+  const icons = {
+    dashboard: <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>,
+    students:  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
+    payments:  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>,
+    schedule:  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
+    checkin:   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"/></svg>,
+    plus:      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+    search:    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>,
+    close:     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,
+    logout:    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>,
+    edit:      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,
+    trash:     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>,
+    alert:     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>,
+    camera:    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>,
+    clock:     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
+    lock:      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>,
+    attendance:<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>,
+  };
+  return icons[name] || null;
+};
+
+// ─── MAIN APP ────────────────────────────────────────────────────────────────
+export default function App() {
+  const [view, setView]                   = useState("login");
+  const [role, setRole]                   = useState(null);
+  const [currentStudentId, setCurrentStudentId] = useState(null);
+  const [activeTab, setActiveTab]         = useState("dashboard");
+  const [students, setStudents]           = useState(INITIAL_STUDENTS);
+  const [payments, setPayments]           = useState(INITIAL_PAYMENTS);
+  const [attendance, setAttendance]       = useState([]);
+  const [toast, setToast]                 = useState(null);
+  const [modal, setModal]                 = useState(null);
+
+  const showToast = (msg, type = "success") => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const handleLogin = (r, sid = null) => {
+    setRole(r);
+    setCurrentStudentId(sid);
+    setView(r === "admin" ? "admin" : "student");
+    setActiveTab(r === "admin" ? "dashboard" : "checkin");
+  };
+
+  const handleLogout = () => {
+    setRole(null); setCurrentStudentId(null);
+    setView("login"); setActiveTab("dashboard");
+  };
+
+  if (view === "login")
+    return <LoginScreen onLogin={handleLogin} students={students} setStudents={setStudents} showToast={showToast} />;
+
+  return (
+    <div style={S.app}>
+      <style>{globalCSS}</style>
+      {toast && <Toast toast={toast} />}
+      {modal && (
+        <ModalDispatch
+          modal={modal} setModal={setModal}
+          students={students} setStudents={setStudents}
+          payments={payments} setPayments={setPayments}
+          showToast={showToast}
+        />
+      )}
+      <Sidebar role={role} activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} />
+      <main style={S.main}>
+        {role === "admin" ? (
+          <>
+            {activeTab === "dashboard"  && <Dashboard students={students} payments={payments} attendance={attendance} />}
+            {activeTab === "students"   && <StudentsTab students={students} setStudents={setStudents} setModal={setModal} showToast={showToast} />}
+            {activeTab === "payments"   && <PaymentsTab payments={payments} setPayments={setPayments} students={students} setModal={setModal} showToast={showToast} />}
+            {activeTab === "schedule"   && <ScheduleTab />}
+            {activeTab === "attendance" && <AttendanceAdmin attendance={attendance} students={students} />}
+          </>
+        ) : (
+          <>
+            {activeTab === "checkin"    && <StudentCheckin studentId={currentStudentId} students={students} attendance={attendance} setAttendance={setAttendance} showToast={showToast} />}
+            {activeTab === "mypayments" && <StudentPayments studentId={currentStudentId} payments={payments} setPayments={setPayments} showToast={showToast} />}
+            {activeTab === "myschedule" && <ScheduleTab />}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+// ─── LOGIN / REGISTER ────────────────────────────────────────────────────────
+function LoginScreen({ onLogin, students, setStudents, showToast }) {
+  const [mode, setMode]         = useState("choose"); // choose | admin | student | register
+  const [adminPwd, setAdminPwd] = useState("");
+  const [studentId, setStudentId] = useState("");
+  const [error, setError]       = useState("");
+
+  // registration form
+  const [reg, setReg]           = useState({ name:"", email:"", phone:"", belt:"Branca", photo: null });
+  const photoRef                = useRef();
+
+  const loginAdmin = () => {
+    if (adminPwd === "admin123") { onLogin("admin"); setError(""); }
+    else setError("Senha incorreta.");
+  };
+
+  const loginStudent = () => {
+    const s = students.find(s => s.id === parseInt(studentId));
+    if (s) { onLogin("student", s.id); setError(""); }
+    else setError("Selecione um aluno.");
+  };
+
+  const handlePhoto = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => setReg(r => ({ ...r, photo: ev.target.result }));
+    reader.readAsDataURL(file);
+  };
+
+  const handleRegister = () => {
+    if (!reg.name.trim() || !reg.email.trim() || !reg.phone.trim()) { setError("Preencha todos os campos obrigatórios."); return; }
+    if (!reg.photo) { setError("A foto de identificação é obrigatória."); return; }
+    const initials = reg.name.trim().split(" ").map(w => w[0]).join("").slice(0,2).toUpperCase();
+    const newS = { ...reg, id: Date.now(), status: "ativo", joinDate: new Date().toISOString().slice(0,10), avatar: initials };
+    setStudents(prev => [...prev, newS]);
+    showToast("Perfil criado com sucesso! Pode entrar agora. 🥋");
+    setMode("student");
+    setError("");
+  };
+
+  const back = () => { setMode("choose"); setError(""); setAdminPwd(""); setStudentId(""); setReg({ name:"", email:"", phone:"", belt:"Branca", photo:null }); };
+
+  return (
+    <div style={S.loginBg}>
+      <style>{globalCSS}</style>
+      <div style={S.loginCard}>
+        {/* Header */}
+        <div style={S.loginHeader}>
+          <div style={S.loginBadge}>🥋</div>
+          <h1 style={S.loginTitle}>Facundo Team</h1>
+          <p style={S.loginCity}>Chaves</p>
+          <p style={S.loginSub}>Academia de Brazilian Jiu-Jitsu</p>
+        </div>
+
+        {mode === "choose" && (
+          <div style={S.choiceGrid}>
+            <button style={{...S.choiceBtn, background:"linear-gradient(135deg,#c0392b,#922b21)"}} onClick={() => setMode("admin")} className="lift-btn">
+              <span style={{fontSize:28}}>🛡️</span>
+              <span style={S.choiceBtnLabel}>Administrador</span>
+              <span style={S.choiceBtnSub}>Gestão completa</span>
+            </button>
+            <button style={{...S.choiceBtn, background:"linear-gradient(135deg,#1a1a1a,#333)"}} onClick={() => setMode("student")} className="lift-btn">
+              <span style={{fontSize:28}}>🥋</span>
+              <span style={S.choiceBtnLabel}>Atleta</span>
+              <span style={S.choiceBtnSub}>Aulas e pagamentos</span>
+            </button>
+            <button style={{...S.choiceBtn, background:"linear-gradient(135deg,#111,#c0392b)", gridColumn:"span 2"}} onClick={() => setMode("register")} className="lift-btn">
+              <span style={{fontSize:28}}>✍️</span>
+              <span style={S.choiceBtnLabel}>Criar Perfil de Atleta</span>
+              <span style={S.choiceBtnSub}>Novo na academia? Registe-se aqui</span>
+            </button>
+          </div>
+        )}
+
+        {mode === "admin" && (
+          <div style={S.loginForm}>
+            <p style={S.loginFormTitle}>Acesso Administrador</p>
+            <input style={S.loginInput} type="password" placeholder="Senha (admin123)" value={adminPwd} onChange={e => { setAdminPwd(e.target.value); setError(""); }} onKeyDown={e => e.key === "Enter" && loginAdmin()} />
+            {error && <p style={S.errorText}>{error}</p>}
+            <button style={S.loginBtn} onClick={loginAdmin} className="lift-btn">Entrar</button>
+            <button style={S.backBtn} onClick={back}>← Voltar</button>
+          </div>
+        )}
+
+        {mode === "student" && (
+          <div style={S.loginForm}>
+            <p style={S.loginFormTitle}>Acesso Atleta</p>
+            <select style={S.loginInput} value={studentId} onChange={e => { setStudentId(e.target.value); setError(""); }}>
+              <option value="">Selecione o seu nome...</option>
+              {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            {error && <p style={S.errorText}>{error}</p>}
+            <button style={S.loginBtn} onClick={loginStudent} className="lift-btn">Entrar</button>
+            <button style={S.backBtn} onClick={back}>← Voltar</button>
+          </div>
+        )}
+
+        {mode === "register" && (
+          <div style={S.loginForm}>
+            <p style={S.loginFormTitle}>Criar Perfil de Atleta</p>
+
+            {/* Photo upload */}
+            <div style={{textAlign:"center",marginBottom:4}}>
+              <div style={S.photoUploadBox} onClick={() => photoRef.current.click()}>
+                {reg.photo
+                  ? <img src={reg.photo} style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:12}} alt="foto" />
+                  : <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:8,color:"#888"}}>
+                      <Icon name="camera" size={32} />
+                      <span style={{fontSize:13}}>Adicionar foto<br/><span style={{fontSize:11,color:"#c0392b"}}>* Obrigatória</span></span>
+                    </div>
+                }
+              </div>
+              <input ref={photoRef} type="file" accept="image/*" style={{display:"none"}} onChange={handlePhoto} />
+              {reg.photo && <button style={{...S.backBtn,fontSize:11,marginTop:4}} onClick={() => setReg(r=>({...r,photo:null}))}>Remover foto</button>}
+            </div>
+
+            {[["name","Nome completo *"],["email","Email *"],["phone","Telefone *"]].map(([k,l]) => (
+              <input key={k} style={S.loginInput} placeholder={l} value={reg[k]} onChange={e => { setReg(r=>({...r,[k]:e.target.value})); setError(""); }} />
+            ))}
+
+            <select style={S.loginInput} value={reg.belt} onChange={e => setReg(r=>({...r,belt:e.target.value}))}>
+              {["Branca","Azul","Roxa","Marrom","Preta"].map(b => <option key={b} value={b}>{b}</option>)}
+            </select>
+
+            {error && <p style={S.errorText}>{error}</p>}
+            <button style={S.loginBtn} onClick={handleRegister} className="lift-btn">Criar Perfil</button>
+            <button style={S.backBtn} onClick={back}>← Voltar</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── SIDEBAR ─────────────────────────────────────────────────────────────────
+function Sidebar({ role, activeTab, setActiveTab, onLogout }) {
+  const adminTabs = [
+    { id:"dashboard",  label:"Dashboard",  icon:"dashboard"  },
+    { id:"students",   label:"Atletas",    icon:"students"   },
+    { id:"payments",   label:"Pagamentos", icon:"payments"   },
+    { id:"schedule",   label:"Horários",   icon:"schedule"   },
+    { id:"attendance", label:"Presenças",  icon:"attendance" },
+  ];
+  const studentTabs = [
+    { id:"checkin",    label:"Marcar Presença",     icon:"checkin"   },
+    { id:"mypayments", label:"Os Meus Pagamentos",  icon:"payments"  },
+    { id:"myschedule", label:"Horários",             icon:"schedule"  },
+  ];
+  const tabs = role === "admin" ? adminTabs : studentTabs;
+
+  return (
+    <aside style={S.sidebar}>
+      <div style={S.sidebarTop}>
+        <span style={{fontSize:22}}>🥋</span>
+        <div>
+          <div style={S.sidebarBrand}>Facundo Team</div>
+          <div style={S.sidebarCity}>Chaves</div>
+        </div>
+      </div>
+      <div style={S.sidebarRole}>{role === "admin" ? "Administrador" : "Atleta"}</div>
+      <nav style={S.nav}>
+        {tabs.map(t => (
+          <button key={t.id} style={{...S.navBtn,...(activeTab===t.id?S.navBtnActive:{})}} onClick={() => setActiveTab(t.id)} className="nav-btn">
+            <Icon name={t.icon} /><span>{t.label}</span>
+          </button>
+        ))}
+      </nav>
+      <button style={S.logoutBtn} onClick={onLogout} className="nav-btn">
+        <Icon name="logout" /><span>Sair</span>
+      </button>
+    </aside>
+  );
+}
+
+// ─── DASHBOARD ───────────────────────────────────────────────────────────────
+function Dashboard({ students, payments, attendance }) {
+  const active   = students.filter(s => s.status === "ativo").length;
+  const pending  = payments.filter(p => p.status === "pendente").length;
+  const revenue  = payments.filter(p => p.status === "pago" && p.month === "Maio 2026").reduce((a,p) => a+p.amount, 0);
+  const today    = new Date().toISOString().slice(0,10);
+  const todayAtt = attendance.filter(a => a.date === today).length;
+
+  const recentPay = [...payments].sort((a,b) => (b.date||"").localeCompare(a.date||"")).slice(0,5);
+  const beltCount = {};
+  students.forEach(s => { beltCount[s.belt] = (beltCount[s.belt]||0)+1; });
+
+  return (
+    <div style={S.page}>
+      <h2 style={S.pageTitle}>Dashboard</h2>
+      <p style={S.pageSubtitle}>Visão geral da academia</p>
+
+      <div style={S.statsGrid}>
+        <StatCard label="Atletas Ativos"       value={active}       icon="👥" accent="#c0392b" />
+        <StatCard label="Pagamentos Pendentes" value={pending}      icon="⚠️" accent="#e67e22" />
+        <StatCard label="Receita Maio"         value={`${revenue}€`}icon="💰" accent="#c0392b" />
+        <StatCard label="Presenças Hoje"       value={todayAtt}     icon="✅" accent="#27ae60" />
+      </div>
+
+      <div style={S.dashGrid}>
+        <div style={S.card}>
+          <h3 style={S.cardTitle}>Distribuição de Faixas</h3>
+          <div style={{display:"flex",flexDirection:"column",gap:10,marginTop:12}}>
+            {Object.entries(beltCount).map(([belt,count]) => (
+              <div key={belt}>
+                <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
+                  <div style={{display:"flex",alignItems:"center",gap:8}}>
+                    <div style={{width:12,height:6,borderRadius:3,background:BELT_COLORS[belt]||"#888"}} />
+                    <span style={{fontSize:13,color:"#ccc"}}>{belt}</span>
+                  </div>
+                  <span style={{fontSize:13,fontWeight:600,color:"#fff"}}>{count}</span>
+                </div>
+                <div style={{background:"#1e1e1e",borderRadius:999,height:5}}>
+                  <div style={{background:BELT_COLORS[belt]||"#888",width:`${(count/students.length)*100}%`,height:5,borderRadius:999}} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={S.card}>
+          <h3 style={S.cardTitle}>Pagamentos Recentes</h3>
+          <div style={{display:"flex",flexDirection:"column",gap:0,marginTop:12}}>
+            {recentPay.map(p => (
+              <div key={p.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 0",borderBottom:"1px solid #1e1e1e"}}>
+                <div>
+                  <p style={{margin:0,fontSize:13,fontWeight:600,color:"#eee"}}>{p.studentName}</p>
+                  <p style={{margin:"2px 0 0",fontSize:11,color:"#666"}}>{p.month} {p.method && `• ${p.method}`}</p>
+                </div>
+                <span style={{...S.badge,background:p.status==="pago"?"#0d2b1a":"#2b1a0d",color:p.status==="pago"?"#2ecc71":"#e67e22"}}>
+                  {p.status === "pago" ? `${p.amount}€ ✓` : "Pendente"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={S.card}>
+          <h3 style={S.cardTitle}>Próximas Aulas</h3>
+          <div style={{display:"flex",flexDirection:"column",gap:0,marginTop:12}}>
+            {SCHEDULE.slice(0,5).map(cl => (
+              <div key={cl.id} style={{display:"flex",alignItems:"center",gap:12,padding:"10px 0",borderBottom:"1px solid #1e1e1e"}}>
+                <div style={{width:3,height:36,borderRadius:999,background:"#c0392b",flexShrink:0}} />
+                <div style={{flex:1}}>
+                  <p style={{margin:0,fontSize:13,fontWeight:600,color:"#eee"}}>{cl.day} • {cl.time}</p>
+                  <p style={{margin:"2px 0 0",fontSize:11,color:"#666"}}>{cl.level} • {cl.teacher}</p>
+                </div>
+                <span style={{fontSize:11,color:"#888"}}>{cl.enrolled}/{cl.spots}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatCard({ label, value, icon, accent }) {
+  return (
+    <div style={{...S.card,display:"flex",alignItems:"center",gap:16}}>
+      <div style={{width:48,height:48,borderRadius:12,background:`${accent}22`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,flexShrink:0}}>{icon}</div>
+      <div>
+        <p style={{fontSize:26,fontWeight:700,color:"#fff",margin:0,lineHeight:1}}>{value}</p>
+        <p style={{fontSize:12,color:"#777",margin:"4px 0 0"}}>{label}</p>
+      </div>
+    </div>
+  );
+}
+
+// ─── STUDENTS TAB ────────────────────────────────────────────────────────────
+function StudentsTab({ students, setStudents, setModal, showToast }) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("todos");
+
+  const filtered = students.filter(s =>
+    (filter === "todos" || s.status === filter) &&
+    s.name.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const toggleStatus = id => {
+    setStudents(prev => prev.map(s => s.id===id ? {...s, status: s.status==="ativo"?"inativo":"ativo"} : s));
+    showToast("Estado atualizado.");
+  };
+
+  const del = id => { setStudents(prev => prev.filter(s => s.id!==id)); showToast("Atleta removido."); };
+
+  return (
+    <div style={S.page}>
+      <div style={S.pageHeader}>
+        <div><h2 style={S.pageTitle}>Atletas</h2><p style={S.pageSubtitle}>{students.length} atletas registados</p></div>
+      </div>
+
+      <div style={S.filterBar}>
+        <div style={S.searchBox}><Icon name="search" size={16}/><input style={S.searchInput} placeholder="Pesquisar atleta..." value={search} onChange={e => setSearch(e.target.value)}/></div>
+        <div style={S.filterBtns}>
+          {["todos","ativo","inativo"].map(f => (
+            <button key={f} style={{...S.filterBtn,...(filter===f?S.filterBtnActive:{})}} onClick={() => setFilter(f)}>{f.charAt(0).toUpperCase()+f.slice(1)}</button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))",gap:16}}>
+        {filtered.map(s => (
+          <div key={s.id} style={{...S.card,display:"flex",flexDirection:"column",gap:14}}>
+            <div style={{display:"flex",gap:14,alignItems:"flex-start"}}>
+              {/* photo or initials */}
+              <div style={{width:64,height:64,borderRadius:12,overflow:"hidden",flexShrink:0,background:"#1e1e1e",border:"2px solid #c0392b",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                {s.photo
+                  ? <img src={s.photo} style={{width:"100%",height:"100%",objectFit:"cover"}} alt={s.name}/>
+                  : <span style={{fontSize:18,fontWeight:700,color:"#c0392b"}}>{s.avatar||s.name.slice(0,2).toUpperCase()}</span>
+                }
+              </div>
+              <div style={{flex:1,minWidth:0}}>
+                <p style={{margin:0,fontWeight:700,fontSize:15,color:"#fff"}}>{s.name}</p>
+                <p style={{margin:"3px 0",fontSize:12,color:"#888"}}>{s.email}</p>
+                <p style={{margin:0,fontSize:12,color:"#888"}}>{s.phone}</p>
+              </div>
+            </div>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <div style={{width:14,height:7,borderRadius:3,background:BELT_COLORS[s.belt]||"#888",border:"1px solid #333"}} />
+                <span style={{fontSize:12,color:"#ccc"}}>Faixa {s.belt}</span>
+              </div>
+              <span style={{fontSize:11,color:"#666"}}>desde {s.joinDate}</span>
+            </div>
+            <div style={{display:"flex",gap:8}}>
+              <button onClick={() => toggleStatus(s.id)} style={{...S.statusBadge,flex:1,background:s.status==="ativo"?"#0d2b1a":"#2b0d0d",color:s.status==="ativo"?"#2ecc71":"#e74c3c",border:"none",cursor:"pointer"}}>
+                {s.status === "ativo" ? "● Ativo" : "● Inativo"}
+              </button>
+              <button style={{...S.iconBtn,color:"#c0392b"}} onClick={() => del(s.id)} className="lift-btn"><Icon name="trash" size={14}/></button>
+            </div>
+          </div>
+        ))}
+        {filtered.length===0 && <p style={{gridColumn:"1/-1",textAlign:"center",color:"#555",padding:40}}>Nenhum atleta encontrado.</p>}
+      </div>
+    </div>
+  );
+}
+
+// ─── PAYMENTS TAB (ADMIN) ────────────────────────────────────────────────────
+function PaymentsTab({ payments, setPayments, students, setModal, showToast }) {
+  const [filter, setFilter] = useState("todos");
+  const [month,  setMonth]  = useState("Maio 2026");
+
+  const months   = [...new Set(payments.map(p => p.month))];
+  const filtered = payments.filter(p =>
+    (filter==="todos" || p.status===filter) &&
+    (month==="todos"  || p.month===month)
+  );
+
+  const totalPaid    = filtered.filter(p=>p.status==="pago").reduce((a,p)=>a+p.amount,0);
+  const totalPending = filtered.filter(p=>p.status==="pendente").reduce((a,p)=>a+p.amount,0);
+
+  const markPaid = (id, method) => {
+    setPayments(prev => prev.map(p => p.id===id ? {...p, status:"pago", date:new Date().toISOString().slice(0,10), method} : p));
+    showToast("Pagamento registado! ✅");
+  };
+
+  return (
+    <div style={S.page}>
+      <div style={S.pageHeader}>
+        <div><h2 style={S.pageTitle}>Pagamentos</h2><p style={S.pageSubtitle}>Gestão de mensalidades</p></div>
+        <button style={S.primaryBtn} onClick={() => setModal({type:"addPayment",students})} className="lift-btn"><Icon name="plus" size={16}/> Nova Mensalidade</button>
+      </div>
+
+      <div style={{...S.statsGrid,gridTemplateColumns:"repeat(2,1fr)",marginBottom:20}}>
+        <StatCard label="Recebido"  value={`${totalPaid}€`}    icon="✅" accent="#27ae60"/>
+        <StatCard label="Pendente"  value={`${totalPending}€`} icon="⏳" accent="#e67e22"/>
+      </div>
+
+      <div style={S.filterBar}>
+        <select style={S.selectInput} value={month} onChange={e=>setMonth(e.target.value)}>
+          <option value="todos">Todos os meses</option>
+          {months.map(m=><option key={m} value={m}>{m}</option>)}
+        </select>
+        <div style={S.filterBtns}>
+          {["todos","pago","pendente"].map(f=>(
+            <button key={f} style={{...S.filterBtn,...(filter===f?S.filterBtnActive:{})}} onClick={()=>setFilter(f)}>{f.charAt(0).toUpperCase()+f.slice(1)}</button>
+          ))}
+        </div>
+      </div>
+
+      <div style={S.tableCard}>
+        <table style={S.table}>
+          <thead><tr>
+            <th style={S.th}>Atleta</th><th style={S.th}>Mês</th><th style={S.th}>Valor</th>
+            <th style={S.th}>Método</th><th style={S.th}>Data</th><th style={S.th}>Estado</th><th style={S.th}>Ação</th>
+          </tr></thead>
+          <tbody>
+            {filtered.map(p=>(
+              <tr key={p.id} style={S.tr} className="table-row">
+                <td style={S.td}><span style={{color:"#eee",fontWeight:600,fontSize:14}}>{p.studentName}</span></td>
+                <td style={S.td}><span style={{color:"#bbb",fontSize:13}}>{p.month}</span></td>
+                <td style={S.td}><span style={{color:"#fff",fontWeight:700}}>{p.amount}€</span></td>
+                <td style={S.td}><span style={{color:"#999",fontSize:13}}>{p.method||"—"}</span></td>
+                <td style={S.td}><span style={{color:"#999",fontSize:13}}>{p.date||"—"}</span></td>
+                <td style={S.td}><span style={{...S.badge,background:p.status==="pago"?"#0d2b1a":"#2b1a0d",color:p.status==="pago"?"#2ecc71":"#e67e22"}}>{p.status==="pago"?"Pago ✓":"Pendente"}</span></td>
+                <td style={S.td}>
+                  {p.status==="pendente" && (
+                    <div style={{display:"flex",gap:6}}>
+                      <button style={{...S.primaryBtn,padding:"5px 10px",fontSize:12,background:"#27ae60"}} onClick={() => markPaid(p.id,"MB Way")} className="lift-btn">MB Way</button>
+                      <button style={{...S.primaryBtn,padding:"5px 10px",fontSize:12,background:"#2980b9"}} onClick={() => markPaid(p.id,"Transferência")} className="lift-btn">Transfer.</button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {filtered.length===0 && <p style={{textAlign:"center",color:"#555",padding:32}}>Nenhum pagamento encontrado.</p>}
+      </div>
+    </div>
+  );
+}
+
+// ─── SCHEDULE TAB ────────────────────────────────────────────────────────────
+function ScheduleTab() {
+  return (
+    <div style={S.page}>
+      <h2 style={S.pageTitle}>Quadro de Horários</h2>
+      <p style={S.pageSubtitle}>Aulas semanais de Brazilian Jiu-Jitsu</p>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:16,marginTop:24}}>
+        {DAYS.filter(d => SCHEDULE.some(c => c.day===d)).map(day => (
+          <div key={day} style={S.card}>
+            <h3 style={{...S.cardTitle,marginBottom:12,color:"#c0392b"}}>{day}</h3>
+            <div style={{display:"flex",flexDirection:"column",gap:10}}>
+              {SCHEDULE.filter(c=>c.day===day).sort((a,b)=>a.time.localeCompare(b.time)).map(cl => {
+                const full = cl.enrolled >= cl.spots;
+                const mins = minutesUntilClass(cl.day, cl.time);
+                return (
+                  <div key={cl.id} style={{...S.classCard,borderLeft:`3px solid ${full?"#555":"#c0392b"}`}}>
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+                      <div>
+                        <p style={{margin:0,fontWeight:700,color:"#fff",fontSize:14}}>Jiu-Jitsu</p>
+                        <p style={{margin:"2px 0 0",color:"#888",fontSize:12}}>{cl.level}</p>
+                        <p style={{margin:"2px 0 0",color:"#777",fontSize:12}}>{cl.teacher}</p>
+                      </div>
+                      <div style={{textAlign:"right"}}>
+                        <p style={{margin:0,fontWeight:700,color:"#c0392b",fontSize:15}}>{cl.time}</p>
+                        <p style={{margin:"2px 0 0",color:"#777",fontSize:11}}>{cl.duration} min</p>
+                      </div>
+                    </div>
+                    <div style={{display:"flex",justifyContent:"space-between",marginTop:8}}>
+                      <span style={{fontSize:11,color:full?"#e74c3c":"#2ecc71",fontWeight:600}}>{full?"Lotado":cl.enrolled+"/"+cl.spots+" vagas"}</span>
+                      {mins > 0 && mins < 1440 && <span style={{fontSize:11,color:"#888"}}>em {Math.floor(mins/60)}h{mins%60>0?` ${mins%60}m`:""}</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── ATTENDANCE ADMIN ────────────────────────────────────────────────────────
+function AttendanceAdmin({ attendance, students }) {
+  const today = new Date().toISOString().slice(0,10);
+  const recs  = attendance.filter(a => a.date === today);
+
+  return (
+    <div style={S.page}>
+      <h2 style={S.pageTitle}>Presenças</h2>
+      <p style={S.pageSubtitle}>Registo do dia — {today}</p>
+
+      {recs.length === 0 ? (
+        <div style={{...S.card,textAlign:"center",padding:56}}>
+          <p style={{fontSize:42,margin:0}}>📋</p>
+          <p style={{color:"#666",marginTop:12}}>Nenhuma presença marcada hoje.</p>
+        </div>
+      ) : (
+        <div style={S.tableCard}>
+          <table style={S.table}>
+            <thead><tr><th style={S.th}>Atleta</th><th style={S.th}>Aula</th><th style={S.th}>Hora Check-in</th></tr></thead>
+            <tbody>
+              {recs.map((r,i) => {
+                const s = students.find(s=>s.id===r.studentId);
+                return (
+                  <tr key={i} style={S.tr} className="table-row">
+                    <td style={S.td}><div style={{display:"flex",alignItems:"center",gap:10}}>
+                      {s?.photo && <img src={s.photo} style={{width:32,height:32,borderRadius:8,objectFit:"cover"}} alt=""/>}
+                      <span style={{color:"#eee",fontWeight:600}}>{s?.name||"—"}</span>
+                    </div></td>
+                    <td style={S.td}><span style={{color:"#bbb",fontSize:13}}>{r.day} {r.time}</span></td>
+                    <td style={S.td}><span style={{color:"#888",fontSize:13}}>{r.checkinTime}</span></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── STUDENT CHECKIN ─────────────────────────────────────────────────────────
+function StudentCheckin({ studentId, students, attendance, setAttendance, showToast }) {
+  const student  = students.find(s => s.id === studentId);
+  const today    = new Date().toISOString().slice(0,10);
+  const now      = new Date();
+  const dayName  = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"][now.getDay()];
+  const myToday  = attendance.filter(a => a.studentId === studentId && a.date === today).map(a => a.classId);
+  const myAll    = attendance.filter(a => a.studentId === studentId);
+
+  const checkIn = (cl) => {
+    if (myToday.includes(cl.id)) { showToast("Já marcou presença nesta aula.", "warning"); return; }
+    const mins = minutesUntilClass(cl.day, cl.time);
+    if (mins > 1440) {
+      const h = Math.floor(mins/60), m = mins%60;
+      showToast(`Só pode marcar presença até 24h antes da aula. Faltam ${h}h${m>0?` ${m}m`:""}.`, "error");
+      return;
+    }
+    if (mins < 0) { showToast("Esta aula já terminou.", "error"); return; }
+    setAttendance(prev => [...prev, {
+      studentId, classId: cl.id, day: cl.day, time: cl.time,
+      date: today, checkinTime: now.toTimeString().slice(0,5)
+    }]);
+    showToast(`Presença marcada! Boa aula 🥋`);
+  };
+
+  const todayClasses = SCHEDULE.filter(c => c.day === dayName);
+
+  return (
+    <div style={S.page}>
+      {/* Student profile banner */}
+      <div style={{...S.card,marginBottom:24,background:"linear-gradient(135deg,#1a0000,#0d0d0d)",borderColor:"#c0392b"}}>
+        <div style={{display:"flex",alignItems:"center",gap:16}}>
+          <div style={{width:64,height:64,borderRadius:12,overflow:"hidden",border:"2px solid #c0392b",flexShrink:0,background:"#111",display:"flex",alignItems:"center",justifyContent:"center"}}>
+            {student?.photo
+              ? <img src={student.photo} style={{width:"100%",height:"100%",objectFit:"cover"}} alt="foto"/>
+              : <span style={{fontSize:22,fontWeight:700,color:"#c0392b"}}>{student?.avatar}</span>
+            }
+          </div>
+          <div>
+            <h2 style={{margin:0,color:"#fff",fontSize:20}}>Olá, {student?.name?.split(" ")[0]}!</h2>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginTop:4}}>
+              <div style={{width:14,height:7,borderRadius:3,background:BELT_COLORS[student?.belt]||"#888",border:"1px solid #333"}}/>
+              <span style={{color:"#aaa",fontSize:13}}>Faixa {student?.belt} • {dayName}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h3 style={{color:"#eee",marginBottom:16,fontSize:16}}>Aulas de hoje — {dayName}</h3>
+
+      {todayClasses.length === 0 ? (
+        <div style={{...S.card,textAlign:"center",padding:40}}>
+          <p style={{fontSize:36}}>😴</p>
+          <p style={{color:"#666"}}>Não há aulas agendadas para hoje.</p>
+        </div>
+      ) : (
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:16,marginBottom:36}}>
+          {todayClasses.map(cl => {
+            const checked = myToday.includes(cl.id);
+            const mins    = minutesUntilClass(cl.day, cl.time);
+            const canCheck = mins >= 0 && mins <= 1440;
+            const tooEarly = mins > 1440;
+            const past     = mins < 0;
+
+            let btnLabel = "Marcar Presença";
+            let btnStyle = {background:"#c0392b", color:"#fff"};
+            if (checked)   { btnLabel="✓ Presença Marcada"; btnStyle={background:"#0d2b1a",color:"#2ecc71",cursor:"default"}; }
+            else if (past) { btnLabel="Aula Terminada";     btnStyle={background:"#1a1a1a",color:"#555",cursor:"default"}; }
+            else if (tooEarly) { btnLabel="🔒 Ainda Não Disponível"; btnStyle={background:"#1a1a1a",color:"#777",cursor:"not-allowed"}; }
+
+            return (
+              <div key={cl.id} style={{...S.card,borderTop:`3px solid ${checked?"#2ecc71":past?"#333":canCheck?"#c0392b":"#555"}`}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+                  <div><h3 style={{margin:0,color:"#fff",fontSize:15}}>Jiu-Jitsu</h3><p style={{margin:"4px 0 2px",color:"#aaa",fontSize:12}}>{cl.level}</p><p style={{margin:0,color:"#777",fontSize:12}}>{cl.teacher}</p></div>
+                  <span style={{color:"#c0392b",fontWeight:700,fontSize:18}}>{cl.time}</span>
+                </div>
+                <p style={{color:"#666",fontSize:12,margin:"8px 0"}}>{cl.duration} min • {cl.enrolled}/{cl.spots} vagas</p>
+                {tooEarly && (
+                  <div style={{display:"flex",alignItems:"center",gap:6,background:"#1a1a1a",borderRadius:8,padding:"8px 10px",marginBottom:8}}>
+                    <Icon name="clock" size={13}/>
+                    <span style={{fontSize:12,color:"#888"}}>Disponível 24h antes da aula</span>
+                  </div>
+                )}
+                <button style={{...S.primaryBtn,width:"100%",justifyContent:"center",...btnStyle}} onClick={() => checkIn(cl)} disabled={checked||past||tooEarly} className={!checked&&!past&&!tooEarly?"lift-btn":""}>
+                  {btnLabel}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <h3 style={{color:"#eee",marginBottom:16,fontSize:16}}>Histórico de Presenças</h3>
+      {myAll.length === 0 ? (
+        <p style={{color:"#555",fontSize:13}}>Nenhuma presença registada ainda.</p>
+      ) : (
+        <div style={S.tableCard}>
+          <table style={S.table}>
+            <thead><tr><th style={S.th}>Data</th><th style={S.th}>Dia</th><th style={S.th}>Hora Aula</th><th style={S.th}>Check-in</th></tr></thead>
+            <tbody>
+              {[...myAll].reverse().slice(0,10).map((a,i)=>(
+                <tr key={i} style={S.tr} className="table-row">
+                  <td style={S.td}><span style={{color:"#ccc"}}>{a.date}</span></td>
+                  <td style={S.td}><span style={{color:"#bbb",fontSize:13}}>{a.day}</span></td>
+                  <td style={S.td}><span style={{color:"#c0392b",fontWeight:600}}>{a.time}</span></td>
+                  <td style={S.td}><span style={{color:"#888",fontSize:13}}>{a.checkinTime}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── STUDENT PAYMENTS ────────────────────────────────────────────────────────
+function StudentPayments({ studentId, payments, setPayments, showToast }) {
+  const myPay   = payments.filter(p => p.studentId === studentId);
+  const pending = myPay.filter(p => p.status === "pendente");
+  const paid    = myPay.filter(p => p.status === "pago");
+  const [payModal, setPayModal] = useState(null);
+  const [method, setMethod]     = useState("MB Way");
+
+  const handlePay = pid => {
+    setPayments(prev => prev.map(p => p.id===pid ? {...p, status:"pago", date:new Date().toISOString().slice(0,10), method} : p));
+    setPayModal(null);
+    showToast("Pagamento registado! Obrigado 🥋");
+  };
+
+  return (
+    <div style={S.page}>
+      <h2 style={S.pageTitle}>Os Meus Pagamentos</h2>
+      <p style={S.pageSubtitle}>Gestão das suas mensalidades</p>
+
+      <div style={{...S.statsGrid,gridTemplateColumns:"repeat(2,1fr)",marginBottom:24}}>
+        <StatCard label="Total Pago"            value={`${paid.reduce((a,p)=>a+p.amount,0)}€`} icon="✅" accent="#27ae60"/>
+        <StatCard label="Mensalidades Pendentes" value={pending.length} icon="⚠️" accent="#e67e22"/>
+      </div>
+
+      {pending.length > 0 && (
+        <div style={{...S.card,background:"#1a0a00",border:"1px solid #c0392b44",marginBottom:24}}>
+          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12}}>
+            <Icon name="alert" size={16}/><span style={{color:"#c0392b",fontWeight:700,fontSize:14}}>Mensalidades em falta</span>
+          </div>
+          {pending.map(p => (
+            <div key={p.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"12px 0",borderTop:"1px solid #2a1a1a"}}>
+              <div>
+                <p style={{margin:0,color:"#eee",fontWeight:600}}>{p.month}</p>
+                <p style={{margin:"2px 0 0",color:"#c0392b",fontWeight:700,fontSize:18}}>{p.amount}€</p>
+              </div>
+              <button style={{...S.primaryBtn,background:"#c0392b"}} onClick={() => setPayModal(p)} className="lift-btn">Pagar Agora</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Payment info boxes */}
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(240px,1fr))",gap:12,marginBottom:24}}>
+        <div style={{...S.card,borderLeft:"3px solid #27ae60"}}>
+          <p style={{margin:"0 0 6px",fontWeight:700,color:"#27ae60",fontSize:13}}>📱 MB Way</p>
+          <p style={{margin:0,color:"#ccc",fontSize:14,fontWeight:600}}>{MBWAY_NUMBER}</p>
+          <p style={{margin:"4px 0 0",color:"#666",fontSize:12}}>Envie o comprovativo por mensagem</p>
+        </div>
+        <div style={{...S.card,borderLeft:"3px solid #2980b9"}}>
+          <p style={{margin:"0 0 6px",fontWeight:700,color:"#2980b9",fontSize:13}}>🏦 Transferência Bancária</p>
+          <p style={{margin:0,color:"#ccc",fontSize:12,fontFamily:"monospace"}}>{BANK_IBAN}</p>
+          <p style={{margin:"4px 0 0",color:"#666",fontSize:12}}>Referência: o seu nome completo</p>
+        </div>
+      </div>
+
+      <div style={S.tableCard}>
+        <table style={S.table}>
+          <thead><tr><th style={S.th}>Mês</th><th style={S.th}>Valor</th><th style={S.th}>Método</th><th style={S.th}>Data</th><th style={S.th}>Estado</th></tr></thead>
+          <tbody>
+            {myPay.map(p=>(
+              <tr key={p.id} style={S.tr} className="table-row">
+                <td style={S.td}><span style={{color:"#eee",fontWeight:600}}>{p.month}</span></td>
+                <td style={S.td}><span style={{color:"#fff",fontWeight:700}}>{p.amount}€</span></td>
+                <td style={S.td}><span style={{color:"#aaa",fontSize:13}}>{p.method||"—"}</span></td>
+                <td style={S.td}><span style={{color:"#888",fontSize:13}}>{p.date||"—"}</span></td>
+                <td style={S.td}><span style={{...S.badge,background:p.status==="pago"?"#0d2b1a":"#2b1a0d",color:p.status==="pago"?"#2ecc71":"#e67e22"}}>{p.status==="pago"?"Pago ✓":"Pendente"}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {payModal && (
+        <div style={S.overlay} onClick={() => setPayModal(null)}>
+          <div style={{...S.modalCard,maxWidth:380}} onClick={e => e.stopPropagation()}>
+            <h3 style={{color:"#fff",margin:"0 0 20px"}}>💳 Realizar Pagamento</h3>
+            <p style={{color:"#ccc",margin:"0 0 4px"}}>Mensalidade: <strong style={{color:"#fff"}}>{payModal.month}</strong></p>
+            <p style={{color:"#ccc",margin:"0 0 20px"}}>Valor: <strong style={{color:"#c0392b",fontSize:22}}>{payModal.amount}€</strong></p>
+
+            <label style={S.formLabel}>Método de Pagamento</label>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:20}}>
+              {["MB Way","Transferência"].map(m=>(
+                <button key={m} onClick={() => setMethod(m)} style={{...S.methodBtn,background:method===m?"#c0392b":"#1a1a1a",border:`2px solid ${method===m?"#c0392b":"#333"}`,color:method===m?"#fff":"#aaa"}}>
+                  <span style={{fontSize:20}}>{m==="MB Way"?"📱":"🏦"}</span>
+                  <span style={{fontSize:13,fontWeight:600}}>{m}</span>
+                </button>
+              ))}
+            </div>
+
+            {method === "MB Way" && (
+              <div style={{background:"#0a1a0a",borderRadius:10,padding:"12px 14px",marginBottom:16,border:"1px solid #27ae6033"}}>
+                <p style={{margin:0,color:"#27ae60",fontSize:13,fontWeight:600}}>📱 Número MB Way</p>
+                <p style={{margin:"4px 0 0",color:"#fff",fontSize:16,fontWeight:700}}>{MBWAY_NUMBER}</p>
+                <p style={{margin:"4px 0 0",color:"#666",fontSize:12}}>Envie o comprovativo após pagamento</p>
+              </div>
+            )}
+            {method === "Transferência" && (
+              <div style={{background:"#0a0e1a",borderRadius:10,padding:"12px 14px",marginBottom:16,border:"1px solid #2980b933"}}>
+                <p style={{margin:0,color:"#2980b9",fontSize:13,fontWeight:600}}>🏦 IBAN</p>
+                <p style={{margin:"4px 0",color:"#fff",fontSize:13,fontFamily:"monospace"}}>{BANK_IBAN}</p>
+                <p style={{margin:0,color:"#666",fontSize:12}}>Referência: o seu nome completo</p>
+              </div>
+            )}
+
+            <div style={{display:"flex",gap:10}}>
+              <button style={{...S.primaryBtn,flex:1,justifyContent:"center",background:"#c0392b"}} onClick={() => handlePay(payModal.id)} className="lift-btn">Confirmar</button>
+              <button style={{...S.secondaryBtn,flex:1,justifyContent:"center"}} onClick={() => setPayModal(null)}>Cancelar</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── MODAL DISPATCHER ────────────────────────────────────────────────────────
+function ModalDispatch({ modal, setModal, students, setStudents, payments, setPayments, showToast }) {
+  const [payForm, setPayForm] = useState({ studentId:"", month:"Junho 2026", amount:45 });
+  const close = () => setModal(null);
+
+  const savePayment = () => {
+    if (!payForm.studentId) { showToast("Selecione um atleta.", "error"); return; }
+    const s = students.find(s => s.id === parseInt(payForm.studentId));
+    setPayments(prev => [...prev, {...payForm, id:Date.now(), studentId:parseInt(payForm.studentId), studentName:s.name, status:"pendente", date:null, method:null}]);
+    showToast("Mensalidade criada!");
+    close();
+  };
+
+  if (modal.type !== "addPayment") return null;
+
+  return (
+    <div style={S.overlay} onClick={close}>
+      <div style={S.modalCard} onClick={e => e.stopPropagation()}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
+          <h3 style={{margin:0,color:"#fff"}}>Nova Mensalidade</h3>
+          <button style={{background:"none",border:"none",color:"#888",cursor:"pointer"}} onClick={close}><Icon name="close"/></button>
+        </div>
+        <div style={{display:"flex",flexDirection:"column",gap:14}}>
+          <div>
+            <label style={S.formLabel}>Atleta</label>
+            <select style={S.formInput} value={payForm.studentId} onChange={e=>setPayForm(f=>({...f,studentId:e.target.value}))}>
+              <option value="">Selecione...</option>
+              {students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={S.formLabel}>Mês de Referência</label>
+            <input style={S.formInput} value={payForm.month} onChange={e=>setPayForm(f=>({...f,month:e.target.value}))}/>
+          </div>
+          <div>
+            <label style={S.formLabel}>Valor (€)</label>
+            <input style={S.formInput} type="number" value={payForm.amount} onChange={e=>setPayForm(f=>({...f,amount:parseFloat(e.target.value)}))}/>
+          </div>
+          <div style={{display:"flex",gap:10,marginTop:6}}>
+            <button style={{...S.primaryBtn,flex:1,justifyContent:"center",background:"#c0392b"}} onClick={savePayment} className="lift-btn">Criar</button>
+            <button style={{...S.secondaryBtn,flex:1,justifyContent:"center"}} onClick={close}>Cancelar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── TOAST ───────────────────────────────────────────────────────────────────
+function Toast({ toast }) {
+  const bg = toast.type==="error" ? "#2b0d0d" : toast.type==="warning" ? "#2b1a0d" : "#0d2b1a";
+  const cl = toast.type==="error" ? "#e74c3c" : toast.type==="warning" ? "#e67e22" : "#2ecc71";
+  return <div style={{...S.toast, background:bg, borderColor:cl, color:cl}}>{toast.msg}</div>;
+}
+
+// ─── STYLES ──────────────────────────────────────────────────────────────────
+const S = {
+  app:         { display:"flex", minHeight:"100vh", background:"#0d0d0d", fontFamily:"'Oswald','DM Sans',system-ui,sans-serif", color:"#fff" },
+  main:        { flex:1, overflow:"auto", minHeight:"100vh" },
+  page:        { padding:"32px 28px", maxWidth:1100, margin:"0 auto" },
+  pageTitle:   { margin:0, fontSize:26, fontWeight:700, color:"#fff", letterSpacing:0.5, textTransform:"uppercase" },
+  pageSubtitle:{ margin:"4px 0 24px", color:"#666", fontSize:13, fontFamily:"'DM Sans',system-ui,sans-serif" },
+  pageHeader:  { display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:24 },
+
+  sidebar:     { width:220, background:"#080808", borderRight:"1px solid #1a1a1a", display:"flex", flexDirection:"column", padding:"20px 10px", position:"sticky", top:0, height:"100vh", flexShrink:0 },
+  sidebarTop:  { display:"flex", alignItems:"center", gap:10, padding:"0 8px 18px", borderBottom:"1px solid #1e1e1e", marginBottom:8 },
+  sidebarBrand:{ fontSize:15, fontWeight:700, color:"#fff", textTransform:"uppercase", letterSpacing:1, lineHeight:1 },
+  sidebarCity: { fontSize:11, color:"#c0392b", textTransform:"uppercase", letterSpacing:2, marginTop:2 },
+  sidebarRole: { fontSize:10, color:"#444", textTransform:"uppercase", letterSpacing:1.5, padding:"8px 10px" },
+  nav:         { flex:1, display:"flex", flexDirection:"column", gap:2 },
+  navBtn:      { display:"flex", alignItems:"center", gap:10, padding:"10px 12px", borderRadius:8, border:"none", background:"none", color:"#666", cursor:"pointer", fontSize:13, textAlign:"left", transition:"all .18s", fontFamily:"inherit", textTransform:"uppercase", letterSpacing:0.5 },
+  navBtnActive:{ background:"#1a0000", color:"#c0392b" },
+  logoutBtn:   { display:"flex", alignItems:"center", gap:10, padding:"10px 12px", borderRadius:8, border:"none", background:"none", color:"#444", cursor:"pointer", fontSize:13, marginTop:"auto", fontFamily:"inherit", textTransform:"uppercase" },
+
+  card:        { background:"#111", border:"1px solid #1e1e1e", borderRadius:14, padding:"18px" },
+  dashGrid:    { display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))", gap:16 },
+  cardTitle:   { margin:0, fontSize:11, fontWeight:600, color:"#555", textTransform:"uppercase", letterSpacing:1 },
+  statsGrid:   { display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(190px,1fr))", gap:16, marginBottom:24 },
+
+  tableCard:   { background:"#111", border:"1px solid #1e1e1e", borderRadius:14, overflow:"hidden" },
+  table:       { width:"100%", borderCollapse:"collapse" },
+  th:          { padding:"11px 16px", textAlign:"left", fontSize:10, color:"#444", fontWeight:600, textTransform:"uppercase", letterSpacing:0.8, background:"#0a0a0a", borderBottom:"1px solid #1a1a1a" },
+  td:          { padding:"11px 16px", borderBottom:"1px solid #161616", verticalAlign:"middle" },
+  tr:          { transition:"background .12s" },
+
+  badge:       { padding:"4px 10px", borderRadius:999, fontSize:11, fontWeight:700, textTransform:"uppercase", letterSpacing:0.5 },
+  statusBadge: { padding:"5px 12px", borderRadius:999, fontSize:11, fontWeight:700, transition:"all .2s", textTransform:"uppercase" },
+  avatar:      { width:36, height:36, borderRadius:8, display:"flex", alignItems:"center", justifyContent:"center", fontWeight:700, fontSize:13, flexShrink:0 },
+  classCard:   { background:"#0a0a0a", borderRadius:10, padding:"12px 14px" },
+
+  filterBar:   { display:"flex", gap:12, marginBottom:20, flexWrap:"wrap", alignItems:"center" },
+  filterBtns:  { display:"flex", gap:6 },
+  filterBtn:   { padding:"7px 14px", borderRadius:7, border:"1px solid #222", background:"none", color:"#666", cursor:"pointer", fontSize:12, transition:"all .2s", textTransform:"uppercase", letterSpacing:0.5, fontFamily:"inherit" },
+  filterBtnActive:{ background:"#1a0000", color:"#c0392b", borderColor:"#c0392b" },
+  searchBox:   { display:"flex", alignItems:"center", gap:8, background:"#111", border:"1px solid #222", borderRadius:9, padding:"8px 14px", flex:1, maxWidth:320, color:"#666" },
+  searchInput: { background:"none", border:"none", color:"#eee", fontSize:13, outline:"none", flex:1, fontFamily:"inherit" },
+  selectInput: { background:"#111", border:"1px solid #222", borderRadius:9, color:"#eee", padding:"8px 14px", fontSize:13, cursor:"pointer", fontFamily:"inherit" },
+
+  primaryBtn:  { display:"flex", alignItems:"center", gap:8, padding:"10px 18px", borderRadius:9, border:"none", background:"#c0392b", color:"#fff", cursor:"pointer", fontSize:13, fontWeight:700, transition:"all .18s", textTransform:"uppercase", letterSpacing:0.5, fontFamily:"inherit" },
+  secondaryBtn:{ display:"flex", alignItems:"center", gap:8, padding:"10px 18px", borderRadius:9, border:"1px solid #2a2a2a", background:"none", color:"#888", cursor:"pointer", fontSize:13, fontWeight:600, transition:"all .18s", fontFamily:"inherit" },
+  iconBtn:     { padding:"6px 8px", borderRadius:7, border:"1px solid #222", background:"none", color:"#666", cursor:"pointer", display:"flex", alignItems:"center", transition:"all .18s" },
+  methodBtn:   { display:"flex", flexDirection:"column", alignItems:"center", gap:6, padding:"14px 10px", borderRadius:10, cursor:"pointer", transition:"all .18s" },
+
+  overlay:     { position:"fixed", inset:0, background:"rgba(0,0,0,.8)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:100, backdropFilter:"blur(6px)" },
+  modalCard:   { background:"#111", border:"1px solid #2a2a2a", borderRadius:18, padding:28, width:"90%", maxWidth:480, maxHeight:"90vh", overflowY:"auto" },
+  formLabel:   { display:"block", fontSize:10, color:"#666", fontWeight:700, textTransform:"uppercase", letterSpacing:0.8, marginBottom:6 },
+  formInput:   { width:"100%", background:"#0a0a0a", border:"1px solid #222", borderRadius:9, color:"#eee", padding:"10px 14px", fontSize:14, outline:"none", boxSizing:"border-box", fontFamily:"inherit" },
+
+  toast:       { position:"fixed", bottom:24, right:24, padding:"13px 20px", borderRadius:10, border:"1px solid", fontSize:13, fontWeight:700, zIndex:200, backdropFilter:"blur(8px)", animation:"slideUp .3s ease", textTransform:"uppercase", letterSpacing:0.5 },
+
+  // login
+  loginBg:     { minHeight:"100vh", display:"flex", alignItems:"center", justifyContent:"center", background:"radial-gradient(ellipse at 50% 30%,#1a0000 0%,#080808 65%)", fontFamily:"'Oswald','DM Sans',system-ui,sans-serif" },
+  loginCard:   { background:"rgba(10,10,10,.97)", border:"1px solid #2a2a2a", borderRadius:20, padding:36, width:"90%", maxWidth:430, backdropFilter:"blur(20px)" },
+  loginHeader: { textAlign:"center", marginBottom:28 },
+  loginBadge:  { fontSize:48, marginBottom:6 },
+  loginTitle:  { margin:0, fontSize:28, fontWeight:700, color:"#fff", textTransform:"uppercase", letterSpacing:3 },
+  loginCity:   { margin:"4px 0 2px", fontSize:16, color:"#c0392b", textTransform:"uppercase", letterSpacing:6, fontWeight:700 },
+  loginSub:    { margin:"4px 0 0", color:"#555", fontSize:12, fontFamily:"'DM Sans',system-ui,sans-serif", letterSpacing:1 },
+  choiceGrid:  { display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 },
+  choiceBtn:   { display:"flex", flexDirection:"column", alignItems:"center", gap:6, padding:"20px 12px", borderRadius:12, border:"none", cursor:"pointer", transition:"transform .18s, box-shadow .18s" },
+  choiceBtnLabel: { fontSize:14, fontWeight:700, color:"#fff", textTransform:"uppercase", letterSpacing:0.5 },
+  choiceBtnSub:   { fontSize:11, color:"rgba(255,255,255,.6)", fontFamily:"'DM Sans',system-ui,sans-serif" },
+  loginForm:   { display:"flex", flexDirection:"column", gap:12 },
+  loginFormTitle: { margin:"0 0 4px", fontSize:15, fontWeight:700, color:"#eee", textAlign:"center", textTransform:"uppercase", letterSpacing:1 },
+  loginInput:  { width:"100%", background:"#0d0d0d", border:"1px solid #222", borderRadius:10, color:"#eee", padding:"12px 14px", fontSize:14, outline:"none", boxSizing:"border-box", fontFamily:"'DM Sans',system-ui,sans-serif" },
+  loginBtn:    { padding:"13px", borderRadius:10, border:"none", background:"#c0392b", color:"#fff", cursor:"pointer", fontSize:14, fontWeight:700, transition:"all .18s", textTransform:"uppercase", letterSpacing:1, fontFamily:"inherit" },
+  backBtn:     { background:"none", border:"none", color:"#c0392b", cursor:"pointer", fontSize:12, padding:0, textAlign:"center", textTransform:"uppercase", letterSpacing:0.5, fontFamily:"inherit" },
+  errorText:   { margin:0, color:"#e74c3c", fontSize:12, textAlign:"center" },
+
+  photoUploadBox: { width:100, height:100, borderRadius:12, border:"2px dashed #c0392b", cursor:"pointer", margin:"0 auto 4px", overflow:"hidden", display:"flex", alignItems:"center", justifyContent:"center", background:"#0d0d0d", transition:"border-color .2s" },
+};
+
+const globalCSS = `
+  @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap');
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0d0d0d; }
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: #080808; }
+  ::-webkit-scrollbar-thumb { background: #c0392b; border-radius: 999px; }
+  .lift-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 24px rgba(192,57,43,.4); }
+  .lift-btn:active { transform: translateY(0); }
+  .nav-btn:hover { background: #1a0000 !important; color: #c0392b !important; }
+  .table-row:hover td { background: #161616; }
+  select option { background: #111; color: #eee; }
+  input::placeholder { color: #444; }
+  @keyframes slideUp { from { transform: translateY(16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+`;
